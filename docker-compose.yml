@@ -1,0 +1,14 @@
+# PostgreSQL для локального запуска. Схема и тестовые данные
+# загружаются автоматически при первом старте контейнера.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: merkuriy
+      POSTGRES_PASSWORD: merkuriy
+      POSTGRES_DB: merkuriy
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
