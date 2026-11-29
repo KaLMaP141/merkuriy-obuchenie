@@ -1,0 +1,88 @@
+name: Проверка прототипа
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    name: Модульные тесты (Vitest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
+
+  vertical-slice:
+    name: Вертикальный срез (API + PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: merkuriy
+          POSTGRES_PASSWORD: merkuriy
+          POSTGRES_DB: merkuriy
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: merkuriy
+      DATABASE_URL: postgres://merkuriy:merkuriy@localhost:5432/merkuriy
+      SESSION_SECRET: ci-secret
+      AI_MODE: mock
+      PORT: 3000
+      BASE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Создание базы данных
+        run: |
+          psql -h localhost -U merkuriy -d merkuriy -v ON_ERROR_STOP=1 -f database/schema.sql
+          psql -h localhost -U merkuriy -d merkuriy -v ON_ERROR_STOP=1 -f database/seed.sql
+      - name: Установка зависимостей
+        working-directory: backend
+        run: npm install
+      - name: Запуск сервера
+        working-directory: backend
+        run: |
+          npx tsx src/server.ts > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3000/api/health && exit 0
+            sleep 1
+          done
+          cat server.log
+          exit 1
+      - name: Проверка вертикального среза
+        working-directory: backend
+        run: npm run check:slice
+      - name: Журнал сервера
+        if: always()
+        working-directory: backend
+        run: cat server.log
+
+  frontend:
+    name: Сборка клиента (React)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
