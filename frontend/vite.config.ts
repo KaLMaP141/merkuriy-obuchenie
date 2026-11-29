@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // Разрешает открывать dev-сервер через GitHub Codespaces.
+    allowedHosts: ['.app.github.dev'],
     proxy: { '/api': 'http://localhost:3000' },
   },
 });
